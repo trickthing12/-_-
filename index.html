@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <title>현우 개선안 시뮬레이터</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        :root { --primary: #ff4d4d; --secondary: #3498db; --bg: #1a1a1a; --card: #2d2d2d; }
+        body { font-family: 'Pretendard', sans-serif; background: var(--bg); color: #eee; margin: 0; padding: 20px; display: flex; flex-direction: column; align-items: center; }
+        .container { width: 1050px; background: var(--card); padding: 25px; border-radius: 15px; box-shadow: 0 10px 30px rgba(0,0,0,0.5); }
+        h1 { text-align: center; color: var(--primary); margin-bottom: 5px; }
+        .description { text-align: center; color: #888; margin-bottom: 25px; font-size: 14px; }
+        
+        .input-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; background: #383838; padding: 18px; border-radius: 10px; margin-bottom: 20px; }
+        .input-group { display: flex; flex-direction: column; }
+        label { font-size: 11px; font-weight: bold; margin-bottom: 4px; color: #bbb; }
+        input, select { padding: 7px; border-radius: 5px; border: 1px solid #555; background: #222; color: #fff; font-size: 13px; }
+
+        .chart-container { background: #fff; padding: 15px; border-radius: 10px; margin-bottom: 20px; height: 350px; }
+        
+        .dashboard { display: grid; grid-template-columns: 1fr 1.2fr; gap: 20px; }
+        .log-container { background: #111; padding: 15px; border-radius: 10px; height: 300px; overflow-y: auto; font-family: 'Courier New', monospace; font-size: 12px; border: 1px solid #444; }
+        .stat-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+        .stat-card { background: #383838; padding: 15px; border-radius: 10px; text-align: center; border-left: 5px solid var(--primary); }
+        .stat-card.w-info { border-left-color: var(--secondary); grid-column: span 2; }
+        .stat-card.result-percent { border-left-color: #2ecc71; grid-column: span 2; background: #2c3e50; }
+        .stat-val { font-size: 20px; font-weight: bold; margin: 5px 0; }
+        .percent-val { font-size: 28px; color: #2ecc71; }
+
+        button { grid-column: span 4; padding: 12px; background: var(--primary); color: white; border: none; border-radius: 5px; font-weight: bold; cursor: pointer; font-size: 15px; margin-top: 10px; }
+        .highlight-w { color: var(--secondary); font-weight: bold; }
+        .highlight-e { color: #e67e22; font-weight: bold; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>현우 개선안: 통합 정밀 시뮬레이터</h1>
+    <div class="description">Q-E 콤보 보너스(+0.5s) 및 방어력 공식 적용 | 누적 피해량 비교 분석</div>
+
+    <div class="input-grid">
+        <div class="input-group">
+            <label>기본 방어력</label>
+            <input type="number" id="baseDef" value="60">
+        </div>
+        <div class="input-group">
+            <label>허세(W) 레벨</label>
+            <select id="wLevel" onchange="updateWInfo()">
+                <option value="1">1레벨 (방어+14 / 쿨15s)</option>
+                <option value="2">2레벨 (방어+23 / 쿨14s)</option>
+                <option value="3">3레벨 (방어+32 / 쿨13s)</option>
+                <option value="4">4레벨 (방어+41 / 쿨12s)</option>
+                <option value="5" selected>5레벨 (방어+50 / 쿨11s)</option>
+            </select>
+        </div>
+        <div class="input-group">
+            <label>적 공격력</label>
+            <input type="number" id="enemyAtk" value="200">
+        </div>
+        <div class="input-group">
+            <label>적 공격 속도(APS)</label>
+            <input type="number" id="atkSpeed" value="1.5" step="0.1">
+        </div>
+        
+        <div class="input-group">
+            <label>W 사용 시점(초)</label>
+            <input type="number" id="wStart" value="1.0" step="0.1">
+        </div>
+        <div class="input-group">
+            <label>W 공포 대상 수</label>
+            <input type="number" id="wHits" value="1" min="0" max="3">
+        </div>
+        <div class="input-group">
+            <label>E 사용 시점(초)</label>
+            <input type="number" id="eStart" value="3.5" step="0.1">
+        </div>
+        <div class="input-group">
+            <label>E 벽꿍 대상 수</label>
+            <input type="number" id="eHits" value="1" min="0" max="3">
+        </div>
+
+        <div class="input-group" style="grid-column: span 2;">
+            <label>Q-E 연계 보너스 적용</label>
+            <select id="qeCombo">
+                <option value="true">연계 성공 (기절 시간 1.0s → 1.5s)</option>
+                <option value="false">연계 실패 (기절 시간 1.0s 유지)</option>
+            </select>
+        </div>
+        <div class="input-group">
+            <label>적 인원 수</label>
+            <input type="number" id="enemyCount" value="3" min="1" max="3">
+        </div>
+        <div class="input-group">
+            <label>총 전투 시간(초)</label>
+            <input type="number" id="simDuration" value="8">
+        </div>
+
+        <button onclick="runSimulation()">시뮬레이션 실행 및 분석</button>
+    </div>
+
+    <div class="chart-container">
+        <canvas id="dmgChart"></canvas>
+    </div>
+
+    <div class="dashboard">
+        <div class="stat-grid">
+            <div class="stat-card result-percent">
+                <label>개선안 적용 시 피해 감소율</label>
+                <div id="percentResult" class="stat-val percent-val">0%</div>
+            </div>
+            <div class="stat-card">
+                <label>기존 누적 피해</label>
+                <div id="oldTotal" class="stat-val">0</div>
+            </div>
+            <div class="stat-card" style="border-left-color: var(--secondary);">
+                <label>개선안 누적 피해</label>
+                <div id="newTotal" class="stat-val">0</div>
+            </div>
+            <div id="wStatDisplay" class="stat-card w-info">
+                방어 +50 | 쿨다운 11s
+            </div>
+        </div>
+        <div id="combatLog" class="log-container">전투 로그...</div>
+    </div>
+</div>
+
+<script>
+    let dmgChart = null;
+    const wStats = {
+        1: { def: 14, cd: 15 },
+        2: { def: 23, cd: 14 },
+        3: { def: 32, cd: 13 },
+        4: { def: 41, cd: 12 },
+        5: { def: 50, cd: 11 }
+    };
+
+    function updateWInfo() {
+        const lv = document.getElementById('wLevel').value;
+        const s = wStats[lv];
+        document.getElementById('wStatDisplay').innerText = `허세(W) Lv.${lv} 스탯: 방어 +${s.def} | 쿨다운 ${s.cd}s`;
+    }
+
+    function runSimulation() {
+        const baseDef = parseInt(document.getElementById('baseDef').value);
+        const wLv = document.getElementById('wLevel').value;
+        const wDefBonus = wStats[wLv].def;
+        const enemyAtk = parseInt(document.getElementById('enemyAtk').value);
+        const aps = parseFloat(document.getElementById('atkSpeed').value);
+        const n = parseInt(document.getElementById('enemyCount').value);
+        const duration = parseFloat(document.getElementById('simDuration').value);
+        
+        const wStart = parseFloat(document.getElementById('wStart').value);
+        const wHits = parseInt(document.getElementById('wHits').value);
+        const eStart = parseFloat(document.getElementById('eStart').value);
+        const eHits = parseInt(document.getElementById('eHits').value);
+        const qeCombo = document.getElementById('qeCombo').value === "true";
+
+        const eStunDuration = qeCombo ? 1.5 : 1.0;
+        const step = 0.1;
+        const atkInterval = 1 / aps;
+
+        const labels = [], oldData = [], newData = [];
+        let oldCumDmg = 0, newCumDmg = 0;
+        let timersOld = Array(n).fill(0), timersNew = Array(n).fill(0);
+        
+        const logBox = document.getElementById('combatLog');
+        logBox.innerHTML = `<b>[시뮬레이션] 적APS: ${aps} | Q-E보너스: ${qeCombo ? 'O' : 'X'}</b><br>`;
+
+        const calcDmg = (atk, def) => (atk * 100) / (100 + def);
+
+        for (let t = 0; t <= duration; t += step) {
+            const time = parseFloat(t.toFixed(1));
+            labels.push(time + "s");
+
+            // --- 기존 현우 (변화 없음) ---
+            for (let i = 0; i < n; i++) {
+                timersOld[i] += step;
+                if (timersOld[i] >= atkInterval) {
+                    oldCumDmg += calcDmg(enemyAtk, baseDef);
+                    timersOld[i] = 0;
+                }
+            }
+
+            // --- 개선안 현우 ---
+            const isFear = (time >= wStart && time < wStart + 0.5);
+            const isBuffed = (time >= wStart && time < wStart + 3.0); // 방어 버프 3초
+            const isStun = (time >= eStart && time < eStart + eStunDuration);
+            const currentDef = isBuffed ? baseDef + wDefBonus : baseDef;
+
+            if (Math.abs(time - wStart) < 0.01) logBox.innerHTML += `<div class='highlight-w'>[${time}s] 허세 발동! 적 ${wHits}명 공포</div>`;
+            if (Math.abs(time - eStart) < 0.01) logBox.innerHTML += `<div class='highlight-e'>[${time}s] 선빵필승! 적 ${eHits}명 ${eStunDuration}초 기절</div>`;
+
+            for (let i = 0; i < n; i++) {
+                let incapped = false;
+                if (isFear && i < wHits) incapped = true;
+                if (isStun && i < eHits) incapped = true;
+
+                if (!incapped) {
+                    timersNew[i] += step;
+                    if (timersNew[i] >= atkInterval) {
+                        newCumDmg += calcDmg(enemyAtk, currentDef);
+                        timersNew[i] = 0;
+                        if (i === 0) logBox.innerHTML += `<div>[${time}s] 적군1 공격 (-${calcDmg(enemyAtk, currentDef).toFixed(1)})</div>`;
+                    }
+                }
+            }
+            oldData.push(oldCumDmg.toFixed(1));
+            newData.push(newCumDmg.toFixed(1));
+        }
+
+        // 퍼센트 계산 및 결과 UI
+        const diffPercent = (((oldCumDmg - newCumDmg) / oldCumDmg) * 100).toFixed(1);
+        document.getElementById('percentResult').innerText = diffPercent + "% 감소";
+        document.getElementById('oldTotal').innerText = Math.floor(oldCumDmg).toLocaleString();
+        document.getElementById('newTotal').innerText = Math.floor(newCumDmg).toLocaleString();
+
+        if (dmgChart) dmgChart.destroy();
+        dmgChart = new Chart(document.getElementById('dmgChart'), {
+            type: 'line',
+            data: {
+                labels: labels,
+                datasets: [
+                    { label: '기존 현우', data: oldData, borderColor: '#ff4d4d', fill: false, tension: 0.1 },
+                    { label: '개선안 현우', data: newData, borderColor: '#3498db', fill: false, tension: 0.1 }
+                ]
+            },
+            options: { responsive: true, maintainAspectRatio: false }
+        });
+    }
+    window.onload = () => { updateWInfo(); runSimulation(); };
+</script>
+</body>
+</html>
